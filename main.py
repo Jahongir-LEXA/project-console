@@ -1,0 +1,216 @@
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+
+app = FastAPI()
+
+# CORS ruxsat
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Global state
+kurslar = [
+    {"name": "AI", "dars_soati": 0},
+    {"name": "Sun’iy intellekt", "dars_soati": 0},
+    {"name": "IELTS", "dars_soati": 0},
+    {"name": "SAT", "dars_soati": 0},
+    {"name": "Kompyuter savodxonligi", "dars_soati": 0},
+    {"name": "Backend", "dars_soati": 0},
+    {"name": "Frontend", "dars_soati": 0}
+]
+
+students = []
+
+@app.post("/api/index")
+async def terminal(request: Request):
+    data = await request.json()
+    cmd = data.get("input", "").strip()
+    state = data.get("state", {})
+    output = ""
+    new_state = state.copy()
+
+    # Foydalanuvchi turi tanlanmagan
+    if state.get("stage") is None:
+        output = """
+👤 Foydalanuvchi turi:
+1. Student
+2. Admin
+👉 Tanlang (raqam kiriting):
+"""
+        new_state["stage"] = "choose_user"
+        return JSONResponse({"output": output, "state": new_state})
+
+    # Foydalanuvchi turi tanlandi
+    if state.get("stage") == "choose_user":
+        if cmd == "1":
+            output = """
+📚 Student xizmatlari:
+1. Kurslarga yozilish
+2. Mening kurslarim
+3. Kurs darslarini ko‘rish
+4. Chiqish 🔚
+👉 Xizmatni tanlang:
+"""
+            new_state["stage"] = "student_menu"
+            new_state["user_type"] = "student"
+        elif cmd == "2":
+            output = "🔐 Admin parolini kiriting:"
+            new_state["stage"] = "admin_pass"
+            new_state["user_type"] = "admin"
+        else:
+            output = "❌ Noto‘g‘ri raqam. 1 yoki 2 ni kiriting."
+        return JSONResponse({"output": output, "state": new_state})
+
+    # Student menyusi
+    if state.get("stage") == "student_menu":
+        if cmd == "1":
+            output = "👤 Ism familiyangizni kiriting:"
+            new_state["stage"] = "student_name"
+        elif cmd == "2":
+            output = "📂 Sizning kurslaringiz:\n"
+            for s in students:
+                if s.get("name"):
+                    kurs_info = ', '.join([f"{k['name']} ({k['dars_soati']} soat)" for k in s.get("kurslar", [])])
+                    output += f"• {s['name']}: {kurs_info}\n"
+            output += "\n📌 Yana xizmat tanlang:"
+        elif cmd == "3":
+            output = "🎓 Mavjud kurslar va dars soatlari:\n"
+            for i, k in enumerate(kurslar, start=1):
+                output += f"{i}. {k['name']} ({k['dars_soati']} soat)\n"
+            output += "\n📌 Yana xizmat tanlang:"
+        elif cmd == "4":
+            output = "🔓 Student hisobidan chiqdingiz!"
+            new_state = {}
+        else:
+            output = "❌ Noma’lum buyruq. 1-4 oralig‘ida raqam kiriting."
+        return JSONResponse({"output": output, "state": new_state})
+
+    # Student ismi va telefon
+    if state.get("stage") == "student_name":
+        new_state["student_name"] = cmd
+        output = "📞 Telefon raqamingizni kiriting:"
+        new_state["stage"] = "student_phone"
+        return JSONResponse({"output": output, "state": new_state})
+
+    if state.get("stage") == "student_phone":
+        new_state["student_phone"] = cmd
+        output = "📘 Mavjud kurslar:\n"
+        for i, k in enumerate(kurslar, start=1):
+            output += f"{i}. {k['name']} ({k['dars_soati']} soat)\n"
+        output += "\n📌 Kurs raqamini kiriting:"
+        new_state["stage"] = "student_course"
+        return JSONResponse({"output": output, "state": new_state})
+
+    if state.get("stage") == "student_course":
+        try:
+            kurs_idx = int(cmd) - 1
+            if 0 <= kurs_idx < len(kurslar):
+                student = {
+                    "name": new_state.get("student_name"),
+                    "phone": new_state.get("student_phone"),
+                    "kurslar": [kurslar[kurs_idx]]
+                }
+                students.append(student)
+                output = f"✅ {student['name']} muvaffaqiyatli {kurslar[kurs_idx]['name']} kursiga yozildi!\n\n📌 Student menyusiga qaytish:"
+                new_state["stage"] = "student_menu"
+            else:
+                output = "❌ Noto‘g‘ri raqam. Qayta kiriting:"
+        except:
+            output = "❌ Noto‘g‘ri raqam. Qayta kiriting:"
+        return JSONResponse({"output": output, "state": new_state})
+
+    # Admin paroli
+    if state.get("stage") == "admin_pass":
+        if cmd == "1234":
+            output = """
+🔑 Admin panel:
+1. Kurs qo‘shish ➕
+2. Dars qo‘shish 📝
+3. Kurslarni ko‘rish 📚
+4. Studentlarni ko‘rish 👥   
+5. Chiqish 🔚
+👉 Xizmatni tanlang:
+"""
+            new_state["stage"] = "admin_menu"
+        else:
+            output = "❌ Parol noto‘g‘ri! Qayta urinib ko‘ring:"
+        return JSONResponse({"output": output, "state": new_state})
+
+    # Admin menyusi
+    if state.get("stage") == "admin_menu":
+        if cmd == "1":
+            output = "📘 Yangi kurs nomini kiriting:"
+            new_state["stage"] = "admin_add_course"
+        elif cmd == "2":
+            output = "📚 Mavjud kurslar:\n"
+            for i, k in enumerate(kurslar, start=1):
+                output += f"{i}. {k['name']} ({k['dars_soati']} soat)\n"
+            output += "\n📌 Qaysi kursga dars qo‘shmoqchisiz (raqam kiriting):"
+            new_state["stage"] = "admin_add_lesson"
+        elif cmd == "3":
+            output = "📘 Mavjud kurslar:\n"
+            for i, k in enumerate(kurslar, start=1):
+                output += f"{i}. {k['name']} ({k['dars_soati']} soat)\n"
+            output += "\n📌 Admin menyusiga qaytish:"
+        elif cmd == "4":
+            output = "👥 Studentlar ro‘yxati:\n"
+            for i, s in enumerate(students, start=1):
+                kurs_info = ', '.join([f"{k['name']} ({k['dars_soati']} soat)" for k in s.get("kurslar", [])])
+                output += f"{i}. {s['name']}: {kurs_info}\n"
+            output += "\n📌 Admin menyusiga qaytish:"
+        elif cmd == "5":
+            output = "🔓 Admin hisobidan chiqdingiz!"
+            new_state = {}
+        else:
+            output = "❌ Noto‘g‘ri raqam. 1-5 oralig‘ida raqam kiriting."
+        return JSONResponse({"output": output, "state": new_state})
+
+    # Admin qo‘shish kurs nomi
+    if state.get("stage") == "admin_add_course":
+        if cmd:
+            if not any(k['name'] == cmd for k in kurslar):
+                kurslar.append({"name": cmd, "dars_soati": 0})
+                output = f"✅ {cmd} kursi muvaffaqiyatli qo‘shildi!\n\n📌 Admin menyusiga qaytish:"
+            else:
+                output = f"⚠️ {cmd} kursi allaqachon mavjud!\n\n📌 Admin menyusiga qaytish:"
+        else:
+            output = "❌ Bo‘sh nom kiritildi, qayta urinib ko‘ring:"
+        new_state["stage"] = "admin_menu"
+        return JSONResponse({"output": output, "state": new_state})
+
+    # Admin qo‘shish dars – kurs raqami kiritildi
+    if state.get("stage") == "admin_add_lesson":
+        try:
+            kurs_idx = int(cmd) - 1
+            if 0 <= kurs_idx < len(kurslar):
+                output = f"⏱ Necha soatlik dars qo‘shmoqchisiz ({kurslar[kurs_idx]['name']}):"
+                new_state["stage"] = "admin_add_lesson_hours"
+                new_state["kurs_idx"] = kurs_idx
+            else:
+                output = "❌ Noto‘g‘ri raqam. Qayta kiriting:"
+        except:
+            output = "❌ Noto‘g‘ri raqam. Qayta kiriting:"
+        return JSONResponse({"output": output, "state": new_state})
+
+    # Admin qo‘shish dars – soat kiritildi
+    if state.get("stage") == "admin_add_lesson_hours":
+        try:
+            hours = int(cmd)
+            kurs_idx = state.get("kurs_idx")
+            if 0 <= kurs_idx < len(kurslar):
+                kurslar[kurs_idx]['dars_soati'] += hours
+                output = f"✅ {hours} soat {kurslar[kurs_idx]['name']} kursiga qo‘shildi!\n\n📌 Admin menyusiga qaytish:"
+            else:
+                output = "❌ Noma’lum kurs, qayta urinib ko‘ring:"
+        except:
+            output = "❌ Noto‘g‘ri raqam. Qayta urinib ko‘ring:"
+        new_state["stage"] = "admin_menu"
+        new_state.pop("kurs_idx", None)
+        return JSONResponse({"output": output, "state": new_state})
+
+    return JSONResponse({"output": "❌ Noma’lum holat.", "state": new_state})
