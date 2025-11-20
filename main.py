@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI()
 
-# CORS ruxsat
+# CORS ruxsat – barcha domenlardan kelishiga ruxsat
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -34,7 +34,7 @@ async def terminal(request: Request):
     output = ""
     new_state = state.copy()
 
-    # Foydalanuvchi turi tanlanmagan
+    # Boshlang'ich foydalanuvchi tanlash
     if state.get("stage") is None:
         output = """
 👤 Foydalanuvchi turi:
@@ -90,13 +90,14 @@ async def terminal(request: Request):
             output = "❌ Noma’lum buyruq. 1-4 oralig‘ida raqam kiriting."
         return JSONResponse({"output": output, "state": new_state})
 
-    # Student ismi va telefon
+    # Student ismi
     if state.get("stage") == "student_name":
         new_state["student_name"] = cmd
         output = "📞 Telefon raqamingizni kiriting:"
         new_state["stage"] = "student_phone"
         return JSONResponse({"output": output, "state": new_state})
 
+    # Student telefoni
     if state.get("stage") == "student_phone":
         new_state["student_phone"] = cmd
         output = "📘 Mavjud kurslar:\n"
@@ -106,6 +107,7 @@ async def terminal(request: Request):
         new_state["stage"] = "student_course"
         return JSONResponse({"output": output, "state": new_state})
 
+    # Student kurs tanladi
     if state.get("stage") == "student_course":
         try:
             kurs_idx = int(cmd) - 1
@@ -183,7 +185,7 @@ async def terminal(request: Request):
         new_state["stage"] = "admin_menu"
         return JSONResponse({"output": output, "state": new_state})
 
-    # Admin qo‘shish dars – kurs raqami kiritildi
+    # Admin qo‘shish dars
     if state.get("stage") == "admin_add_lesson":
         try:
             kurs_idx = int(cmd) - 1
@@ -194,10 +196,9 @@ async def terminal(request: Request):
             else:
                 output = "❌ Noto‘g‘ri raqam. Qayta kiriting:"
         except:
-            output = "❌ Noto‘g‘ri raqam. Qayta kiriting:"
+            output = "❌ Noto‘g‘ri raqam. Qayta urinib ko‘ring:"
         return JSONResponse({"output": output, "state": new_state})
 
-    # Admin qo‘shish dars – soat kiritildi
     if state.get("stage") == "admin_add_lesson_hours":
         try:
             hours = int(cmd)
