@@ -1,51 +1,90 @@
 <!DOCTYPE html>
 <html lang="uz">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Mobile Console App</title>
-<style>
-body { background: #111; color: #0f0; font-family: Consolas, monospace; padding: 10px; }
-#terminal { white-space: pre-wrap; margin-bottom: 80px; font-size: 16px; min-height: 400px; }
-input { width: 100%; padding: 14px; border: none; outline: none; position: fixed; bottom: 0; left: 0; background: #222; color: #0f0; font-size: 18px; }
-</style>
-</head>
-<body>
-<div id="terminal">🟢 Tizim ishga tushdi!</div>
-<input id="inp" placeholder="Buyruq yozing..." autofocus />
-<script>
-const terminal = document.getElementById("terminal");
-const inp = document.getElementById("inp");
-let state = {};
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mobile Console App</title>
+    <style>
+      body {
+        background: #111;
+        color: #0f0;
+        font-family: Consolas, monospace;
+        padding: 10px;
+      }
+      #terminal {
+        white-space: pre-wrap;
+        margin-bottom: 80px;
+        font-size: 16px;
+        min-height: 400px;
+      }
+      input {
+        width: 100%;
+        padding: 14px;
+        border: none;
+        outline: none;
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        background: #222;
+        color: #0f0;
+        font-size: 18px;
+      }
+      .error {
+        color: #f66;
+      }
+      .info {
+        color: #6f6;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="terminal">🟢 Tizim ishga tushdi!</div>
+    <input id="inp" placeholder="Buyruq yozing..." autofocus />
+    <script>
+      const terminal = document.getElementById("terminal");
+      const inp = document.getElementById("inp");
+      let state = {};
 
-// Shu yerga sizning deployed backend URL ni yozing
-const API_URL = "https://YOUR_DEPLOYED_BACKEND_URL/api/index";
+      const API_URL = "https://project-console.onrender.com/api/index";
+      function appendTerminal(text) {
+        terminal.textContent += "\n\n" + text;
+        window.scrollTo(0, document.body.scrollHeight);
+      }
 
-async function sendCommand(cmd) {
-    try {
-        let res = await fetch(API_URL, {
+      async function sendCommand(cmd) {
+        try {
+          appendTerminal("> " + cmd);
+          let res = await fetch(API_URL, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ input: cmd, state: state }),
-        });
-        let data = await res.json();
-        state = data.state;
-        terminal.textContent += "\n\n> " + cmd + "\n" + data.output;
-        window.scrollTo(0, document.body.scrollHeight);
-    } catch (err) {
-        terminal.textContent += "\n❌ Server error: " + err;
-    }
-}
+          });
 
-inp.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-        const cmd = inp.value.trim();
-        if (cmd !== "") sendCommand(cmd);
-        inp.value = "";
-    }
-});
+          if (!res.ok) {
+            const txt = await res.text().catch(() => "[no body]");
+            appendTerminal(
+              "❌ Server returned HTTP " + res.status + " — " + txt
+            );
+            return;
+          }
 
-sendCommand("");
-</script>
-</body>
+          let data = await res.json();
+          state = data.state || {};
+          appendTerminal(data.output || "(no output)");
+        } catch (err) {
+          terminal.textContent += "\n❌ Server error: " + err;
+        }
+      }
+
+      inp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          const cmd = inp.value.trim();
+          if (cmd !== "") sendCommand(cmd);
+          inp.value = "";
+        }
+      });
+
+      sendCommand("");
+    </script>
+  </body>
 </html>

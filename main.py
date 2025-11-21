@@ -4,16 +4,14 @@ from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI()
 
-# CORS ruxsat – barcha domenlardan kelishiga ruxsat
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["*"],           
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Global state
 kurslar = [
     {"name": "AI", "dars_soati": 0},
     {"name": "Sun’iy intellekt", "dars_soati": 0},
@@ -28,34 +26,36 @@ students = []
 
 @app.post("/api/index")
 async def terminal(request: Request):
-    data = await request.json()
-    cmd = data.get("input", "").strip()
-    state = data.get("state", {})
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+
+    cmd = (data.get("input") or "").strip()
+    state = data.get("state") or {}
     output = ""
     new_state = state.copy()
 
-    # Boshlang'ich foydalanuvchi tanlash
     if state.get("stage") is None:
-        output = """
-👤 Foydalanuvchi turi:
-1. Student
-2. Admin
-👉 Tanlang (raqam kiriting):
-"""
+        output = (
+            "👤 Foydalanuvchi turi:\n"
+            "1. Student\n"
+            "2. Admin\n"
+            "👉 Tanlang (raqam kiriting):"
+        )
         new_state["stage"] = "choose_user"
         return JSONResponse({"output": output, "state": new_state})
 
-    # Foydalanuvchi turi tanlandi
     if state.get("stage") == "choose_user":
         if cmd == "1":
-            output = """
-📚 Student xizmatlari:
-1. Kurslarga yozilish
-2. Mening kurslarim
-3. Kurs darslarini ko‘rish
-4. Chiqish 🔚
-👉 Xizmatni tanlang:
-"""
+            output = (
+                "📚 Student xizmatlari:\n"
+                "1. Kurslarga yozilish\n"
+                "2. Mening kurslarim\n"
+                "3. Kurs darslarini ko‘rish\n"
+                "4. Chiqish 🔚\n"
+                "👉 Xizmatni tanlang:"
+            )
             new_state["stage"] = "student_menu"
             new_state["user_type"] = "student"
         elif cmd == "2":
@@ -66,17 +66,20 @@ async def terminal(request: Request):
             output = "❌ Noto‘g‘ri raqam. 1 yoki 2 ni kiriting."
         return JSONResponse({"output": output, "state": new_state})
 
-    # Student menyusi
     if state.get("stage") == "student_menu":
         if cmd == "1":
             output = "👤 Ism familiyangizni kiriting:"
             new_state["stage"] = "student_name"
         elif cmd == "2":
             output = "📂 Sizning kurslaringiz:\n"
+            found = False
             for s in students:
                 if s.get("name"):
                     kurs_info = ', '.join([f"{k['name']} ({k['dars_soati']} soat)" for k in s.get("kurslar", [])])
                     output += f"• {s['name']}: {kurs_info}\n"
+                    found = True
+            if not found:
+                output += " (Hozircha kurslarga yozilgan student yo'q)\n"
             output += "\n📌 Yana xizmat tanlang:"
         elif cmd == "3":
             output = "🎓 Mavjud kurslar va dars soatlari:\n"
@@ -90,14 +93,12 @@ async def terminal(request: Request):
             output = "❌ Noma’lum buyruq. 1-4 oralig‘ida raqam kiriting."
         return JSONResponse({"output": output, "state": new_state})
 
-    # Student ismi
     if state.get("stage") == "student_name":
         new_state["student_name"] = cmd
         output = "📞 Telefon raqamingizni kiriting:"
         new_state["stage"] = "student_phone"
         return JSONResponse({"output": output, "state": new_state})
 
-    # Student telefoni
     if state.get("stage") == "student_phone":
         new_state["student_phone"] = cmd
         output = "📘 Mavjud kurslar:\n"
@@ -107,7 +108,6 @@ async def terminal(request: Request):
         new_state["stage"] = "student_course"
         return JSONResponse({"output": output, "state": new_state})
 
-    # Student kurs tanladi
     if state.get("stage") == "student_course":
         try:
             kurs_idx = int(cmd) - 1
@@ -126,24 +126,22 @@ async def terminal(request: Request):
             output = "❌ Noto‘g‘ri raqam. Qayta kiriting:"
         return JSONResponse({"output": output, "state": new_state})
 
-    # Admin paroli
     if state.get("stage") == "admin_pass":
         if cmd == "1234":
-            output = """
-🔑 Admin panel:
-1. Kurs qo‘shish ➕
-2. Dars qo‘shish 📝
-3. Kurslarni ko‘rish 📚
-4. Studentlarni ko‘rish 👥   
-5. Chiqish 🔚
-👉 Xizmatni tanlang:
-"""
+            output = (
+                "🔑 Admin panel:\n"
+                "1. Kurs qo‘shish ➕\n"
+                "2. Dars qo‘shish 📝\n"
+                "3. Kurslarni ko‘rish 📚\n"
+                "4. Studentlarni ko‘rish 👥\n"
+                "5. Chiqish 🔚\n"
+                "👉 Xizmatni tanlang:"
+            )
             new_state["stage"] = "admin_menu"
         else:
             output = "❌ Parol noto‘g‘ri! Qayta urinib ko‘ring:"
         return JSONResponse({"output": output, "state": new_state})
 
-    # Admin menyusi
     if state.get("stage") == "admin_menu":
         if cmd == "1":
             output = "📘 Yangi kurs nomini kiriting:"
@@ -161,6 +159,8 @@ async def terminal(request: Request):
             output += "\n📌 Admin menyusiga qaytish:"
         elif cmd == "4":
             output = "👥 Studentlar ro‘yxati:\n"
+            if not students:
+                output += " (Hozircha studentlar ro'yxati bo'sh)\n"
             for i, s in enumerate(students, start=1):
                 kurs_info = ', '.join([f"{k['name']} ({k['dars_soati']} soat)" for k in s.get("kurslar", [])])
                 output += f"{i}. {s['name']}: {kurs_info}\n"
@@ -172,7 +172,6 @@ async def terminal(request: Request):
             output = "❌ Noto‘g‘ri raqam. 1-5 oralig‘ida raqam kiriting."
         return JSONResponse({"output": output, "state": new_state})
 
-    # Admin qo‘shish kurs nomi
     if state.get("stage") == "admin_add_course":
         if cmd:
             if not any(k['name'] == cmd for k in kurslar):
@@ -185,7 +184,6 @@ async def terminal(request: Request):
         new_state["stage"] = "admin_menu"
         return JSONResponse({"output": output, "state": new_state})
 
-    # Admin qo‘shish dars
     if state.get("stage") == "admin_add_lesson":
         try:
             kurs_idx = int(cmd) - 1
@@ -203,7 +201,7 @@ async def terminal(request: Request):
         try:
             hours = int(cmd)
             kurs_idx = state.get("kurs_idx")
-            if 0 <= kurs_idx < len(kurslar):
+            if isinstance(kurs_idx, int) and 0 <= kurs_idx < len(kurslar):
                 kurslar[kurs_idx]['dars_soati'] += hours
                 output = f"✅ {hours} soat {kurslar[kurs_idx]['name']} kursiga qo‘shildi!\n\n📌 Admin menyusiga qaytish:"
             else:
